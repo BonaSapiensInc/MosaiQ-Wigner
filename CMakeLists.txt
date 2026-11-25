@@ -27,6 +27,9 @@ add_library(mosaiq_wigner STATIC
     src/SpaceGroup.cpp
     src/BrillouinZone.cpp
     src/BlochTransport.cpp
+    src/Wigner9j.cpp
+    src/JacobiRecoupling.cpp
+    src/Su3Algebra.cpp
 )
 
 add_library(mosaiq::wigner ALIAS mosaiq_wigner)
@@ -59,4 +62,15 @@ if(MOSAIQ_WIGNER_BUILD_TESTS AND BUILD_TESTING)
     endif()
 
     add_test(NAME mosaiq_wigner_tests COMMAND mosaiq_wigner_tests)
+
+    add_executable(mosaiq_wigner_faddeev_tests tests/test_wigner_faddeev.cpp)
+    target_link_libraries(mosaiq_wigner_faddeev_tests PRIVATE mosaiq::wigner)
+
+    if(MSVC)
+        target_compile_options(mosaiq_wigner_faddeev_tests PRIVATE /W4)
+    else()
+        target_compile_options(mosaiq_wigner_faddeev_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME mosaiq_wigner_faddeev_tests COMMAND mosaiq_wigner_faddeev_tests)
 endif()
