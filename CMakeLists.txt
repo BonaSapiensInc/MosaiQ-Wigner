@@ -32,6 +32,7 @@ add_library(mosaiq_wigner STATIC
     src/Su3Algebra.cpp
     src/SymmetricGroupCfp.cpp
     src/HelicityCubicIrreps.cpp
+    src/ElectroweakSymmetry.cpp
 )
 
 add_library(mosaiq::wigner ALIAS mosaiq_wigner)

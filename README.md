@@ -31,7 +31,8 @@ Resolve order: `MOSAIQ_WIGNER_SOURCE_DIR` → `external/MosaiQ-Wigner` →
 Authoritative mathematical seals (do not re-derive phases downstream):
 
 - [`docs/01_WIGNER_SYMMETRY_ENGINE_ARCHITECTURE.md`](docs/01_WIGNER_SYMMETRY_ENGINE_ARCHITECTURE.md) — MW-01/MW-02 implementation constitution (Rational / HalfInteger, CS-free \(D_{\mathrm{real}}\), Seitz / Shubnikov, IBZ, Bloch AO + retarded transport).
-- [`docs/02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md`](docs/02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md) — Phase-2 roadmap for `MosaiQ-Faddeev`: \(9j\) / Jacobi PW, \(SU(3)_{c}\) hidden color, \(S_{3A}\) CFP / quark Pauli, Quarkyonic \(G_{\mathbf{P}}\) helicity bridge.
+- [`docs/02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md`](docs/02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md) — Phase-2 Faddeev / Quarkyonic seal (MW-04/05): dual-basis Jacobi, \(SU(3)_{c}\) hidden color, \(S_{3A}\) CFP / RGM Pauli, \(O_h^{D}\) helicity bridge.
+- [`docs/03_ELECTROWEAK_CHIRAL_SYMMETRY_EXTENSION.md`](docs/03_ELECTROWEAK_CHIRAL_SYMMETRY_EXTENSION.md) — Electroweak & chiral \(V{-}A\) (MW-06 / Gate F7): \(SU(2)_{L}\times U(1)_{Y}\), CKM / Jarlskog, all-quark Fermi–GT, \(pp\to d\) RGM anchors.
 
 ## Convention lock (critical)
 
@@ -45,4 +46,4 @@ Lattice matrices store columns \(\mathbf{a}_1,\mathbf{a}_2,\mathbf{a}_3\):
 
 ## Dual license
 
-AGPLv3 (`LICENSE`) + commercial terms (`LICENSE-COMMERCIAL.md`).
+AGPLv3 (`LICENSE`) + commercial terms (`LICENSE-COMMERCIAL.md`, **USD $999** perpetual).

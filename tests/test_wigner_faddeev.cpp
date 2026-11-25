@@ -1,4 +1,5 @@
 #include "mosaiq/wigner/BrillouinZone.hpp"
+#include "mosaiq/wigner/ElectroweakSymmetry.hpp"
 #include "mosaiq/wigner/HalfInteger.hpp"
 #include "mosaiq/wigner/HelicityCubicIrreps.hpp"
 #include "mosaiq/wigner/JacobiRecoupling.hpp"
@@ -955,6 +956,184 @@ void gate_F6_helicity_cubic()
     }
 }
 
+void gate_F7_electroweak()
+{
+    std::cout << "[F7] ElectroweakSymmetry SU(2)_L×U(1)_Y / CKM / GT\n";
+
+    const ElectroweakFermion fermions[8] = {
+        ElectroweakFermion::Up, ElectroweakFermion::Down, ElectroweakFermion::Charm,
+        ElectroweakFermion::Strange, ElectroweakFermion::Top, ElectroweakFermion::Bottom,
+        ElectroweakFermion::NeutrinoE, ElectroweakFermion::Electron};
+
+    // Exact Gell-Mann–Nishijima
+    for (auto f : fermions) {
+        for (auto chi : {Chirality::Left, Chirality::Right}) {
+            const auto m = chiral_weak_quantum_numbers(f, chi);
+            const Rational t3{m.t3_weak.twice(), 2};
+            CHECK(m.electric_charge_Q == t3 + m.hypercharge_Y / Rational{2});
+        }
+    }
+
+    // Anomaly cancellation (1st generation left hypercharges / charges)
+    {
+        // 3 colours × (Yu_L + Yd_L) + (Yν_L + Ye_L) = 3*(1/3+1/3) + (−1−1) = 2 − 2 = 0
+        // Spec: 3(1/3)×2 + 1(−1)×2 == 0
+        const Rational Ysum = Rational{3} * (Rational{1, 3} + Rational{1, 3})
+            + (Rational{-1} + Rational{-1});
+        CHECK(Ysum == Rational{0});
+        // Σ Q = 3(2/3 − 1/3) + (0 − 1) = 1 − 1 = 0
+        const Rational Qsum =
+            Rational{3} * (Rational{2, 3} - Rational{1, 3}) + (Rational{0} - Rational{1});
+        CHECK(Qsum == Rational{0});
+    }
+
+    // g_A anchors
+    CHECK((neutral_current_gA_rational(ElectroweakFermion::Up) == Rational{1, 2}));
+    CHECK((neutral_current_gA_rational(ElectroweakFermion::Down) == Rational{-1, 2}));
+    CHECK((neutral_current_gA_rational(ElectroweakFermion::Electron) == Rational{-1, 2}));
+
+    // CKM unitarity & Jarlskog
+    {
+        CkmAngles ang{0.226, 0.041, 0.0037, 1.2};
+        const auto V = build_ckm_matrix(ang);
+        auto max_off = [&](const Mat3c& A) {
+            double m = 0.0;
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) {
+                    const double target = (i == j) ? 1.0 : 0.0;
+                    // A = V†V
+                    std::complex<double> s{0.0, 0.0};
+                    for (int k = 0; k < 3; ++k) {
+                        s += std::conj(V[static_cast<std::size_t>(k)][static_cast<std::size_t>(i)])
+                            * V[static_cast<std::size_t>(k)][static_cast<std::size_t>(j)];
+                    }
+                    (void)A;
+                    m = std::max(m, std::abs(s - target));
+                }
+            }
+            return m;
+        };
+        CHECK_LT(max_off(V), 1e-15);
+        // V V†
+        {
+            double m = 0.0;
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) {
+                    std::complex<double> s{0.0, 0.0};
+                    for (int k = 0; k < 3; ++k) {
+                        s += V[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)]
+                            * std::conj(
+                                V[static_cast<std::size_t>(j)][static_cast<std::size_t>(k)]);
+                    }
+                    m = std::max(m, std::abs(s - ((i == j) ? 1.0 : 0.0)));
+                }
+            }
+            CHECK_LT(m, 1e-15);
+        }
+        const double J = jarlskog_invariant(V);
+        CHECK_LT(std::abs(J - jarlskog_from_angles(ang)), 1e-15);
+        {
+            CkmAngles z = ang;
+            z.delta_cp = 0.0;
+            CHECK_LT(std::abs(jarlskog_invariant(build_ckm_matrix(z))), 1e-15);
+            z.delta_cp = std::numbers::pi;
+            CHECK_LT(std::abs(jarlskog_invariant(build_ckm_matrix(z))), 1e-15);
+        }
+        // Rephasing invariance
+        {
+            Mat3c Vp = V;
+            const double a1 = 0.3, a2 = -1.1, a3 = 2.0;
+            const double b1 = 0.7, b2 = -0.4, b3 = 1.5;
+            const double alpha[3] = {a1, a2, a3};
+            const double beta[3] = {b1, b2, b3};
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) {
+                    Vp[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] *=
+                        std::exp(std::complex<double>{
+                            0.0, alpha[i] - beta[j]});
+                }
+            }
+            CHECK_LT(std::abs(jarlskog_invariant(Vp) - J), 1e-15);
+        }
+    }
+
+    // 3-quark CVC & SU(6) axial
+    {
+        const auto h = HalfInteger::from_twice(1);
+        const auto n_up = nucleon_cfs_state(h, -h);   // neutron ↑, M_T=-1/2
+        const auto p_up = nucleon_cfs_state(h, h);    // proton ↑
+        const auto d_up =
+            delta_cfs_state(h, HalfInteger::from_twice(1));  // Δ⁺ M_J=+1/2, M_T=+1/2
+
+        CHECK_LT(std::abs(baryon_fermi_matrix_element(p_up, n_up) - 1.0), 1e-15);
+        CHECK_LT(std::abs(baryon_fermi_matrix_element(d_up, n_up)), 1e-15);
+        CHECK_LT(
+            std::abs(baryon_gamow_teller_z_matrix_element(p_up, n_up) - 5.0 / 3.0),
+            1e-14);
+
+        const double gt_nd = baryon_gamow_teller_z_matrix_element(d_up, n_up);
+        CHECK_LT(std::abs(gt_nd * gt_nd - 8.0 / 9.0), 1e-14);
+
+        // Completeness: ‖O_GT |n↑⟩‖² = (5/3)² + 8/9 = 11/3
+        const auto GTn = apply_three_quark_gamow_teller_z_plus(n_up);
+        double n2 = 0.0;
+        for (double a : GTn.amp) {
+            n2 += a * a;
+        }
+        CHECK_LT(std::abs(n2 - 11.0 / 3.0), 1e-14);
+    }
+
+    // 6-quark pp → d
+    {
+        const auto sum = evaluate_pp_to_deuteron_gamow_teller();
+        std::cout << "  pp→d GT direct=" << sum.direct_gt
+                  << " P36=" << sum.p36_exchange_gt
+                  << " A=" << sum.antisymmetrized_gt
+                  << " RGM=" << sum.normalized_rgm_gt << "\n";
+        // Compare in long double against exact p/q to avoid double(5)/double(3) bias.
+        CHECK_LT(
+            std::abs(static_cast<long double>(sum.direct_gt) - 5.0L / 3.0L), 1e-14L);
+        CHECK_LT(
+            std::abs(static_cast<long double>(sum.p36_exchange_gt) + 5.0L / 243.0L),
+            1e-14L);
+        CHECK_LT(
+            std::abs(static_cast<long double>(sum.antisymmetrized_gt) - 5.0L / 27.0L),
+            1e-14L);
+        CHECK_LT(
+            std::abs(static_cast<long double>(sum.normalized_rgm_gt) - 5.0L / 3.0L),
+            1e-14L);
+    }
+
+    // V−A helicity, Oh^D PV, color-Fierz
+    {
+        CHECK_LT(
+            std::abs(v_minus_a_helicity_weight(HalfInteger::from_twice(-1), 1.0) - 2.0),
+            1e-15);
+        CHECK_LT(
+            std::abs(v_minus_a_helicity_weight(HalfInteger::from_twice(+1), 1.0) - 0.0),
+            1e-15);
+        for (int twoJ : {1, 3, 5, 7}) {
+            CHECK_LT(
+                verify_cubic_pv_selection_rule(HalfInteger::from_twice(twoJ)), 1e-14);
+        }
+        const auto Pi = six_quark_color_antisymmetric_pair_projector();
+        CHECK((Pi.nn_expectation == Rational{1, 3}));
+        CHECK_LT(std::abs(Pi.Pi_double[0][0] - 1.0 / 3.0), 1e-15);
+        // Idempotency ‖Π² − Π‖_max
+        double maxd = 0.0;
+        for (std::size_t i = 0; i < 5; ++i) {
+            for (std::size_t j = 0; j < 5; ++j) {
+                double acc = 0.0;
+                for (std::size_t k = 0; k < 5; ++k) {
+                    acc += Pi.Pi_double[i][k] * Pi.Pi_double[k][j];
+                }
+                maxd = std::max(maxd, std::abs(acc - Pi.Pi_double[i][j]));
+            }
+        }
+        CHECK_LT(maxd, 1e-15);
+    }
+}
+
 }  // namespace
 
 int main()
@@ -967,6 +1146,7 @@ int main()
         gate_F4_su3();
         gate_F5_symmetric_group();
         gate_F6_helicity_cubic();
+        gate_F7_electroweak();
     } catch (const std::exception& ex) {
         std::cerr << "EXCEPTION: " << ex.what() << "\n";
         return 1;
