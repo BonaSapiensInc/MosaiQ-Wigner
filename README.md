@@ -26,6 +26,13 @@ Resolve order: `MOSAIQ_WIGNER_SOURCE_DIR` → `external/MosaiQ-Wigner` →
 
 `mosaiq::wigner` (CMake target `mosaiq::wigner`).
 
+## Documentation
+
+Authoritative mathematical seals (do not re-derive phases downstream):
+
+- [`docs/01_WIGNER_SYMMETRY_ENGINE_ARCHITECTURE.md`](docs/01_WIGNER_SYMMETRY_ENGINE_ARCHITECTURE.md) — MW-01/MW-02 implementation constitution (Rational / HalfInteger, CS-free \(D_{\mathrm{real}}\), Seitz / Shubnikov, IBZ, Bloch AO + retarded transport).
+- [`docs/02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md`](docs/02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md) — Phase-2 roadmap for `MosaiQ-Faddeev`: \(9j\) / Jacobi PW, \(SU(3)_{c}\) hidden color, \(S_{3A}\) CFP / quark Pauli, Quarkyonic \(G_{\mathbf{P}}\) helicity bridge.
+
 ## Convention lock (critical)
 
 Real tesseral harmonics match `MosaiQ-Keldysh` `SphericalTransformation.cpp`
