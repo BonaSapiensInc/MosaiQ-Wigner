@@ -1,0 +1,17 @@
+# Build artifacts
+build/
+.cache/
+*.o
+*.a
+*.so
+*.dylib
+compile_commands.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*~
+
+# macOS
+.DS_Store

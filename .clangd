@@ -1,0 +1,24 @@
+CompileFlags:
+  CompilationDatabase: build
+
+Diagnostics:
+  UnusedIncludes: Strict
+  MissingIncludes: Strict
+
+---
+If:
+  PathMatch: .*\.(hpp|h)$
+CompileFlags:
+  Add:
+    - -std=c++20
+    - -x
+    - c++-header
+    - -Iinclude
+
+---
+If:
+  PathMatch: tests/.*
+CompileFlags:
+  Add:
+    - -std=c++20
+    - -Iinclude

@@ -1,0 +1,188 @@
+#pragma once
+
+#include <cmath>
+#include <compare>
+#include <cstdint>
+#include <numeric>
+#include <stdexcept>
+#include <utility>
+
+namespace mosaiq::wigner {
+
+/// Exact rational `num/den` with `den > 0` and `gcd(|num|, den) == 1`.
+class Rational {
+public:
+    constexpr Rational() noexcept = default;
+
+    constexpr Rational(std::int64_t numerator, std::int64_t denominator = 1)
+    {
+        if (denominator == 0) {
+            throw std::invalid_argument("Rational: denominator must be non-zero");
+        }
+        normalize(numerator, denominator);
+        num_ = numerator;
+        den_ = denominator;
+    }
+
+    [[nodiscard]] constexpr std::int64_t num() const noexcept { return num_; }
+    [[nodiscard]] constexpr std::int64_t den() const noexcept { return den_; }
+
+    [[nodiscard]] constexpr double to_double() const noexcept
+    {
+        return static_cast<double>(num_) / static_cast<double>(den_);
+    }
+
+    [[nodiscard]] constexpr long double to_long_double() const noexcept
+    {
+        return static_cast<long double>(num_) / static_cast<long double>(den_);
+    }
+
+    [[nodiscard]] constexpr std::int64_t floor_int() const noexcept
+    {
+        const auto q = num_ / den_;
+        if (num_ >= 0 || (num_ % den_) == 0) {
+            return q;
+        }
+        return q - 1;
+    }
+
+    /// Returns `(r_wrapped, n_lattice)` with `r = r_wrapped + n_lattice`,
+    /// `r_wrapped ∈ [0, 1)`.
+    [[nodiscard]] constexpr std::pair<Rational, std::int64_t> wrap_mod_one() const
+    {
+        const std::int64_t n = floor_int();
+        Rational wrapped{num_ - n * den_, den_};
+        if (wrapped.num_ < 0) {
+            // Numerical guard; floor_int should already avoid this.
+            wrapped = Rational{wrapped.num_ + wrapped.den_, wrapped.den_};
+            return {wrapped, n - 1};
+        }
+        return {wrapped, n};
+    }
+
+    [[nodiscard]] friend constexpr Rational operator+(Rational a, Rational b)
+    {
+        return Rational{a.num_ * b.den_ + b.num_ * a.den_, a.den_ * b.den_};
+    }
+
+    [[nodiscard]] friend constexpr Rational operator-(Rational a, Rational b)
+    {
+        return Rational{a.num_ * b.den_ - b.num_ * a.den_, a.den_ * b.den_};
+    }
+
+    [[nodiscard]] friend constexpr Rational operator*(Rational a, Rational b)
+    {
+        return Rational{a.num_ * b.num_, a.den_ * b.den_};
+    }
+
+    [[nodiscard]] friend constexpr Rational operator/(Rational a, Rational b)
+    {
+        if (b.num_ == 0) {
+            throw std::invalid_argument("Rational: division by zero");
+        }
+        return Rational{a.num_ * b.den_, a.den_ * b.num_};
+    }
+
+    [[nodiscard]] friend constexpr Rational operator-(Rational a)
+    {
+        return Rational{-a.num_, a.den_};
+    }
+
+    [[nodiscard]] friend constexpr bool operator==(Rational a, Rational b) noexcept
+    {
+        return a.num_ == b.num_ && a.den_ == b.den_;
+    }
+
+    [[nodiscard]] friend constexpr std::strong_ordering operator<=>(
+        Rational a, Rational b) noexcept
+    {
+        const auto lhs = a.num_ * b.den_;
+        const auto rhs = b.num_ * a.den_;
+        if (lhs < rhs) {
+            return std::strong_ordering::less;
+        }
+        if (lhs > rhs) {
+            return std::strong_ordering::greater;
+        }
+        return std::strong_ordering::equal;
+    }
+
+private:
+    std::int64_t num_{0};
+    std::int64_t den_{1};
+
+    static constexpr void normalize(std::int64_t& num, std::int64_t& den) noexcept
+    {
+        if (den < 0) {
+            num = -num;
+            den = -den;
+        }
+        const auto g = std::gcd(num < 0 ? -num : num, den);
+        num /= g;
+        den /= g;
+    }
+};
+
+/// Snap a floating value to a nearby exact rational with denominator ≤ `max_den`.
+[[nodiscard]] inline Rational snap_to_rational(
+    double x,
+    std::int64_t max_den = 1440,
+    double tol = 1e-9)
+{
+    if (!std::isfinite(x)) {
+        throw std::invalid_argument("snap_to_rational: non-finite input");
+    }
+    if (max_den < 1) {
+        throw std::invalid_argument("snap_to_rational: max_den must be >= 1");
+    }
+
+    const std::int64_t sign = (x < 0.0) ? -1 : 1;
+    const double ax = std::abs(x);
+    const std::int64_t integer_part = static_cast<std::int64_t>(std::floor(ax));
+    double frac = ax - static_cast<double>(integer_part);
+
+    if (frac < tol) {
+        return Rational{sign * integer_part, 1};
+    }
+    if ((1.0 - frac) < tol) {
+        return Rational{sign * (integer_part + 1), 1};
+    }
+
+    // Stern–Brocot / Farey neighbors for bounded denominator.
+    std::int64_t a = 0;
+    std::int64_t b = 1;
+    std::int64_t c = 1;
+    std::int64_t d = 1;
+    while (true) {
+        const std::int64_t med_n = a + c;
+        const std::int64_t med_d = b + d;
+        if (med_d > max_den) {
+            break;
+        }
+        const double med = static_cast<double>(med_n) / static_cast<double>(med_d);
+        if (std::abs(frac - med) <= tol) {
+            a = med_n;
+            b = med_d;
+            break;
+        }
+        if (frac > med) {
+            a = med_n;
+            b = med_d;
+        } else {
+            c = med_n;
+            d = med_d;
+        }
+    }
+
+    const double left = static_cast<double>(a) / static_cast<double>(b);
+    const double right = static_cast<double>(c) / static_cast<double>(d);
+    Rational best =
+        (std::abs(frac - left) <= std::abs(frac - right)) ? Rational{a, b}
+                                                          : Rational{c, d};
+    if (integer_part != 0) {
+        best = best + Rational{integer_part, 1};
+    }
+    return (sign < 0) ? -best : best;
+}
+
+}  // namespace mosaiq::wigner
