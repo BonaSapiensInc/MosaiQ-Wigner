@@ -19,6 +19,15 @@ struct OrbitalShellSpec {
 using AoBasisSymmetrySpec = std::vector<OrbitalShellSpec>;
 using ComplexMatrix = std::vector<std::complex<double>>;  // row-major n×n
 
+/// Pure spatial unitary U_spatial(g, k) with phase using +S^{-T} k only.
+[[nodiscard]] ComplexMatrix build_spatial_bloch_ao_unitary(
+    const SpaceGroup& sg,
+    std::size_t op_idx,
+    const std::array<double, 3>& k_frac,
+    const AoBasisSymmetrySpec& ao_spec);
+
+/// Compatibility wrapper: always returns U_spatial (sign = +1).
+/// Time-reversal is applied only in the transport helpers via eff_tr.
 [[nodiscard]] ComplexMatrix build_bloch_ao_unitary(
     const SpaceGroup& sg,
     std::size_t op_idx,
@@ -34,7 +43,7 @@ using ComplexMatrix = std::vector<std::complex<double>>;  // row-major n×n
     const std::array<double, 3>& k0_frac,
     const AoBasisSymmetrySpec& ao_spec);
 
-/// Under time-reversal: transpose without conjugating causal −iΓ.
+/// Under effective time-reversal: U_c Σ^T U_c† with U_c = conj(U).
 [[nodiscard]] ComplexMatrix transport_retarded_matrix(
     const ComplexMatrix& Sigma_R_k0,
     const SpaceGroup& sg,

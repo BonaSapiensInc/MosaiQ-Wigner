@@ -9,6 +9,14 @@
 namespace mosaiq::wigner {
 namespace {
 
+[[nodiscard]] bool effective_time_reversal(
+    const SpaceGroup& sg, std::size_t op_idx, bool use_time_reversal)
+{
+    // Combine Shubnikov magnetic flag with extra TR from BZ reconstruction.
+    const bool op_tr = (sg.operations[op_idx].theta == -1);
+    return op_tr != use_time_reversal;
+}
+
 [[nodiscard]] std::array<double, 3> transform_k(
     const Mat3i& S_inv, int sign, const std::array<double, 3>& k)
 {
@@ -91,26 +99,22 @@ std::size_t matrix_dim(const ComplexMatrix& M)
     return n;
 }
 
-ComplexMatrix build_bloch_ao_unitary(
+ComplexMatrix build_spatial_bloch_ao_unitary(
     const SpaceGroup& sg,
     std::size_t op_idx,
     const std::array<double, 3>& k_frac,
-    const AoBasisSymmetrySpec& ao_spec,
-    bool use_time_reversal)
+    const AoBasisSymmetrySpec& ao_spec)
 {
     if (op_idx >= sg.operations.size()) {
-        throw std::out_of_range("build_bloch_ao_unitary: op_idx");
+        throw std::out_of_range("build_spatial_bloch_ao_unitary: op_idx");
     }
     const auto& op = sg.operations[op_idx];
     const std::size_t n = ao_spec.size();
     ComplexMatrix U(n * n, {0.0, 0.0});
 
-    // Spatial k' = S^{-T} k always; time-reversal is applied as conjugation in
-    // the transport helpers (EO: T acts after g, conjugating U M U†).
-    (void)use_time_reversal;
+    // ALWAYS +S^{-T} k — never fold time-reversal into the spatial phase.
     const auto k_prime = transform_k(op.S_frac_inv, +1, k_frac);
 
-    // Cache D^{(l)} for needed l
     std::vector<std::vector<double>> D_cache(16);
     auto get_D = [&](int l) -> const std::vector<double>& {
         if (D_cache[static_cast<std::size_t>(l)].empty()) {
@@ -143,13 +147,18 @@ ComplexMatrix build_bloch_ao_unitary(
             U[mup * n + mu] = phase * d;
         }
     }
-
-    if (use_time_reversal) {
-        // Real AOs: T g corresponds to complex conjugation on the representation
-        // when acting on coefficients; U itself is built at k' = -S^{-T}k.
-        // Leave U as spatial part; conjugation applied in transport helpers.
-    }
     return U;
+}
+
+ComplexMatrix build_bloch_ao_unitary(
+    const SpaceGroup& sg,
+    std::size_t op_idx,
+    const std::array<double, 3>& k_frac,
+    const AoBasisSymmetrySpec& ao_spec,
+    bool use_time_reversal)
+{
+    (void)use_time_reversal;
+    return build_spatial_bloch_ao_unitary(sg, op_idx, k_frac, ao_spec);
 }
 
 ComplexMatrix transport_one_body_hermitian(
@@ -164,14 +173,10 @@ ComplexMatrix transport_one_body_hermitian(
     if (M_k0.size() != n * n) {
         throw std::invalid_argument("transport_one_body_hermitian: size mismatch");
     }
-    const auto U = build_bloch_ao_unitary(sg, op_idx, k0_frac, ao_spec, use_time_reversal);
-    if (!use_time_reversal) {
-        // M(k') = U M(k) U†
-        return mat_mul(U, mat_mul(M_k0, mat_adjoint(U, n), n), n);
-    }
-    // M(tilde k) = conj(U M U†) = conj(U) conj(M) U^T
-    const auto tmp = mat_mul(U, mat_mul(M_k0, mat_adjoint(U, n), n), n);
-    return mat_conjugate(tmp);
+    const bool eff_tr = effective_time_reversal(sg, op_idx, use_time_reversal);
+    const auto U = build_spatial_bloch_ao_unitary(sg, op_idx, k0_frac, ao_spec);
+    const auto M_rot = mat_mul(U, mat_mul(M_k0, mat_adjoint(U, n), n), n);
+    return eff_tr ? mat_conjugate(M_rot) : M_rot;
 }
 
 ComplexMatrix transport_retarded_matrix(
@@ -186,13 +191,15 @@ ComplexMatrix transport_retarded_matrix(
     if (Sigma_R_k0.size() != n * n) {
         throw std::invalid_argument("transport_retarded_matrix: size mismatch");
     }
-    const auto U = build_bloch_ao_unitary(sg, op_idx, k0_frac, ao_spec, use_time_reversal);
-    if (!use_time_reversal) {
+    const bool eff_tr = effective_time_reversal(sg, op_idx, use_time_reversal);
+    const auto U = build_spatial_bloch_ao_unitary(sg, op_idx, k0_frac, ao_spec);
+    if (!eff_tr) {
         return mat_mul(U, mat_mul(Sigma_R_k0, mat_adjoint(U, n), n), n);
     }
-    // G^R(tilde k,ω) = U_Tg [G^R(k,ω)]^T U_Tg†  — transpose WITHOUT conjugating −iη
-    const auto UT = mat_transpose(Sigma_R_k0, n);
-    return mat_mul(U, mat_mul(UT, mat_adjoint(U, n), n), n);
+    // eff_tr: U_c = conj(U); return U_c [Σ]^T U_c†  (U_c† = U^T)
+    const auto Uc = mat_conjugate(U);
+    const auto ST = mat_transpose(Sigma_R_k0, n);
+    return mat_mul(Uc, mat_mul(ST, mat_adjoint(Uc, n), n), n);
 }
 
 ComplexMatrix transport_mo_coefficients(
@@ -207,11 +214,10 @@ ComplexMatrix transport_mo_coefficients(
     if (C_k0.size() != n * n) {
         throw std::invalid_argument("transport_mo_coefficients: size mismatch");
     }
-    const auto U = build_bloch_ao_unitary(sg, op_idx, k0_frac, ao_spec, use_time_reversal);
-    if (!use_time_reversal) {
-        return mat_mul(U, C_k0, n);
-    }
-    return mat_conjugate(mat_mul(U, C_k0, n));
+    const bool eff_tr = effective_time_reversal(sg, op_idx, use_time_reversal);
+    const auto U = build_spatial_bloch_ao_unitary(sg, op_idx, k0_frac, ao_spec);
+    const auto C_rot = mat_mul(U, C_k0, n);
+    return eff_tr ? mat_conjugate(C_rot) : C_rot;
 }
 
 ComplexMatrix symmetrize_hermitian_little_group(
@@ -232,15 +238,8 @@ ComplexMatrix symmetrize_hermitian_little_group(
 
     ComplexMatrix acc(n * n, {0.0, 0.0});
     for (const auto& h : lg) {
-        const auto Uh =
-            build_bloch_ao_unitary(sg, h.op_idx, k_frac, ao_spec, h.use_time_reversal);
-        ComplexMatrix contrib;
-        if (!h.use_time_reversal) {
-            contrib = mat_mul(Uh, mat_mul(M_k, mat_adjoint(Uh, n), n), n);
-        } else {
-            contrib = mat_conjugate(
-                mat_mul(Uh, mat_mul(M_k, mat_adjoint(Uh, n), n), n));
-        }
+        const auto contrib = transport_one_body_hermitian(
+            M_k, sg, h.op_idx, h.use_time_reversal, k_frac, ao_spec);
         for (std::size_t i = 0; i < n * n; ++i) {
             acc[i] += contrib[i];
         }
@@ -249,7 +248,6 @@ ComplexMatrix symmetrize_hermitian_little_group(
     for (auto& z : acc) {
         z *= inv;
     }
-    // Hermitianize residual numerical noise
     for (std::size_t i = 0; i < n; ++i) {
         for (std::size_t j = i; j < n; ++j) {
             const auto v = 0.5 * (acc[i * n + j] + std::conj(acc[j * n + i]));
@@ -273,12 +271,10 @@ ComplexMatrix transport_two_body_supermatrix(
     if (W_q0.size() != n2 * n2) {
         throw std::invalid_argument("transport_two_body_supermatrix: size mismatch");
     }
-    const auto U = build_bloch_ao_unitary(sg, op_idx, q0_frac, ao_spec, use_time_reversal);
+    const bool eff_tr = effective_time_reversal(sg, op_idx, use_time_reversal);
+    const auto U = build_spatial_bloch_ao_unitary(sg, op_idx, q0_frac, ao_spec);
 
-    // Pair index I = μ n + ν. Supermatrix transforms as
-    // W'(I',J') = Σ_{I,J} U_{μ'μ} U_{ν'ν}^* W(I,J) U_{α'α}^* U_{β'β}
-    // for density-density like φ_μ φ_ν^* channels at momentum q.
-    // Equivalently W' = (U ⊗ U*) W (U ⊗ U*)†
+    // K = U ⊗ conj(U)
     auto kron_U_Uconj = [&](bool dagger) {
         ComplexMatrix K(n2 * n2, {0.0, 0.0});
         for (std::size_t mu = 0; mu < n; ++mu) {
@@ -291,7 +287,6 @@ ComplexMatrix transport_two_body_supermatrix(
                         if (!dagger) {
                             val = U[mup * n + mu] * std::conj(U[nup * n + nu]);
                         } else {
-                            // (U⊗U*)†_{I,Ip} = conj((U⊗U*)_{Ip,I})
                             val = std::conj(U[mu * n + mup] * std::conj(U[nu * n + nup]));
                         }
                         K[Ip * n2 + I] = val;
@@ -304,12 +299,8 @@ ComplexMatrix transport_two_body_supermatrix(
 
     const auto K = kron_U_Uconj(false);
     const auto Kd = kron_U_Uconj(true);
-    auto tmp = mat_mul(W_q0, Kd, n2);
-    auto out = mat_mul(K, tmp, n2);
-    if (use_time_reversal) {
-        out = mat_conjugate(out);
-    }
-    return out;
+    auto W_rot = mat_mul(K, mat_mul(W_q0, Kd, n2), n2);
+    return eff_tr ? mat_conjugate(W_rot) : W_rot;
 }
 
 }  // namespace mosaiq::wigner

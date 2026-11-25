@@ -59,7 +59,8 @@ namespace {
         * factorial_ld(H(two_j + two_m)) * factorial_ld(H(two_j - two_m)));
 
     long double sum = 0.0L;
-    const int k_lo = std::max(0, H(two_mp - two_m));
+    // k ∈ [max(0, m−m'), min(j+m, j−m')]
+    const int k_lo = std::max(0, H(two_m - two_mp));
     const int k_hi = std::min(H(two_j + two_m), H(two_j - two_mp));
     for (int k = k_lo; k <= k_hi; ++k) {
         const int a = k;
@@ -69,8 +70,12 @@ namespace {
         if (b < 0 || c < 0 || d < 0) {
             continue;
         }
+        // cos(β/2)^{2j + m − m' − 2k} sin(β/2)^{m' − m + 2k}
         const int cos_pow = H(two_j + two_m) + H(two_j - two_mp) - 2 * k;
         const int sin_pow = H(two_mp - two_m) + 2 * k;
+        if (cos_pow < 0 || sin_pow < 0) {
+            continue;
+        }
         sum += parity_ld(k) * std::pow(cos_h, cos_pow) * std::pow(sin_h, sin_pow)
             / (factorial_ld(a) * factorial_ld(b) * factorial_ld(c) * factorial_ld(d));
     }
@@ -244,112 +249,83 @@ std::vector<double> real_spherical_harmonic_rotation(int l, const Mat3d& R_cart)
         return std::vector<double>{1.0};
     }
 
-    // Solve S_lm(R^T r_p) = Σ_{m'} D_{m'm} S_{l m'}(r_p) by collocation (local m+l index).
-    const Mat3d Rt = mat3_transpose(R_cart);
-    const int npts = 3 * dim + 8;
-    std::vector<Vec3d> pts(static_cast<std::size_t>(npts));
-    for (int i = 0; i < npts; ++i) {
-        const double z = 1.0 - 2.0 * (i + 0.5) / static_cast<double>(npts);
-        const double rxy = std::sqrt(std::max(0.0, 1.0 - z * z));
-        const double phi = (3.0 - std::sqrt(5.0)) * std::numbers::pi * (i + 1);
-        const double rad = 0.85 + 0.3 * ((i % 7) / 6.0);
-        pts[static_cast<std::size_t>(i)] = {
-            rad * rxy * std::cos(phi), rad * rxy * std::sin(phi), rad * z};
-    }
-
-    std::vector<double> A(static_cast<std::size_t>(npts * dim));
-    for (int p = 0; p < npts; ++p) {
-        for (int mp = -l; mp <= l; ++mp) {
-            A[static_cast<std::size_t>(p * dim + lm_local_index(l, mp))] =
-                real_solid_harmonic(l, mp, pts[static_cast<std::size_t>(p)]);
+    // Exact algebraic map locked to MosaiQ CS-free solid harmonics:
+    //   S_lm(R^T r) = Σ_{m'} [D_real]_{m'm} S_{l m'}(r)
+    // D_real = Re( U  conj(D_complex(R_prop, improper))  U† )
+    // where conj(D) converts the active Wigner D into the passive
+    // convention required by the R^T argument identity, and U is the
+    // MosaiQ CS-free unitary (Y_real = U Y_complex).
+    const double det = mat3_det(R_cart);
+    const bool improper = (det < 0.0);
+    Mat3d R_prop = R_cart;
+    if (improper) {
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                R_prop[i][j] = -R_cart[i][j];
+            }
         }
     }
-
-    std::vector<double> N(static_cast<std::size_t>(dim * dim), 0.0);
-    for (int i = 0; i < dim; ++i) {
-        for (int j = i; j < dim; ++j) {
-            double s = 0.0;
-            for (int p = 0; p < npts; ++p) {
-                s += A[static_cast<std::size_t>(p * dim + i)]
-                    * A[static_cast<std::size_t>(p * dim + j)];
-            }
-            N[static_cast<std::size_t>(i * dim + j)] = s;
-            N[static_cast<std::size_t>(j * dim + i)] = s;
-        }
+    auto D_c = complex_wigner_D(HalfInteger::from_int(l), R_prop, improper);
+    for (auto& z : D_c) {
+        z = std::conj(z);
     }
 
-    auto solve = [dim](std::vector<double> M, std::vector<double> b) {
-        for (int k = 0; k < dim; ++k) {
-            int piv = k;
-            double best = std::abs(M[static_cast<std::size_t>(k * dim + k)]);
-            for (int i = k + 1; i < dim; ++i) {
-                const double v = std::abs(M[static_cast<std::size_t>(i * dim + k)]);
-                if (v > best) {
-                    best = v;
-                    piv = i;
-                }
-            }
-            if (best < 1e-18) {
-                throw std::runtime_error("real_spherical_harmonic_rotation: singular");
-            }
-            if (piv != k) {
-                for (int j = 0; j < dim; ++j) {
-                    std::swap(
-                        M[static_cast<std::size_t>(k * dim + j)],
-                        M[static_cast<std::size_t>(piv * dim + j)]);
-                }
-                std::swap(b[static_cast<std::size_t>(k)], b[static_cast<std::size_t>(piv)]);
-            }
-            const double diag = M[static_cast<std::size_t>(k * dim + k)];
-            for (int i = k + 1; i < dim; ++i) {
-                const double f = M[static_cast<std::size_t>(i * dim + k)] / diag;
-                for (int j = k; j < dim; ++j) {
-                    M[static_cast<std::size_t>(i * dim + j)] -=
-                        f * M[static_cast<std::size_t>(k * dim + j)];
-                }
-                b[static_cast<std::size_t>(i)] -= f * b[static_cast<std::size_t>(k)];
-            }
+    auto U_elem = [](int m, int mu) -> std::complex<double> {
+        if (m == 0) {
+            return (mu == 0) ? std::complex<double>{1.0, 0.0}
+                             : std::complex<double>{0.0, 0.0};
         }
-        std::vector<double> x(static_cast<std::size_t>(dim));
-        for (int i = dim - 1; i >= 0; --i) {
-            double s = b[static_cast<std::size_t>(i)];
-            for (int j = i + 1; j < dim; ++j) {
-                s -= M[static_cast<std::size_t>(i * dim + j)] * x[static_cast<std::size_t>(j)];
-            }
-            x[static_cast<std::size_t>(i)] = s / M[static_cast<std::size_t>(i * dim + i)];
+        const int am = std::abs(m);
+        if (std::abs(mu) != am) {
+            return {0.0, 0.0};
         }
-        return x;
+        const double s2 = 1.0 / std::sqrt(2.0);
+        const double pm = (am % 2 == 0) ? 1.0 : -1.0;  // (-1)^|m|
+        // MosaiQ CS-free: m>0 → (Y^{+m} + (-1)^m Y^{-m})/√2
+        //                 m<0 → (Y^{+|m|} − (−1)^|m| Y^{-|m|})/(i√2)
+        if (m > 0) {
+            return (mu == am) ? std::complex<double>{s2, 0.0}
+                              : std::complex<double>{pm * s2, 0.0};
+        }
+        return (mu == am) ? std::complex<double>{0.0, -s2}
+                          : std::complex<double>{0.0, pm * s2};
     };
 
-    std::vector<double> D(static_cast<std::size_t>(dim * dim));
+    std::vector<std::complex<double>> U(static_cast<std::size_t>(dim * dim), {0.0, 0.0});
     for (int m = -l; m <= l; ++m) {
-        std::vector<double> rhs(static_cast<std::size_t>(npts));
-        for (int p = 0; p < npts; ++p) {
-            const auto& r = pts[static_cast<std::size_t>(p)];
-            const Vec3d Rt_r{
-                Rt[0][0] * r[0] + Rt[0][1] * r[1] + Rt[0][2] * r[2],
-                Rt[1][0] * r[0] + Rt[1][1] * r[1] + Rt[1][2] * r[2],
-                Rt[2][0] * r[0] + Rt[2][1] * r[1] + Rt[2][2] * r[2],
-            };
-            rhs[static_cast<std::size_t>(p)] = real_solid_harmonic(l, m, Rt_r);
-        }
-        std::vector<double> Atb(static_cast<std::size_t>(dim), 0.0);
-        for (int i = 0; i < dim; ++i) {
-            double s = 0.0;
-            for (int p = 0; p < npts; ++p) {
-                s += A[static_cast<std::size_t>(p * dim + i)]
-                    * rhs[static_cast<std::size_t>(p)];
-            }
-            Atb[static_cast<std::size_t>(i)] = s;
-        }
-        const auto col = solve(N, Atb);
-        for (int mp = -l; mp <= l; ++mp) {
-            D[static_cast<std::size_t>(
-                lm_local_index(l, mp) * dim + lm_local_index(l, m))] =
-                col[static_cast<std::size_t>(lm_local_index(l, mp))];
+        for (int mu = -l; mu <= l; ++mu) {
+            U[static_cast<std::size_t>(
+                lm_local_index(l, m) * dim + lm_local_index(l, mu))] =
+                U_elem(m, mu);
         }
     }
-    return D;
+    auto mat_mul_c = [dim](const std::vector<std::complex<double>>& A,
+                           const std::vector<std::complex<double>>& B) {
+        std::vector<std::complex<double>> C(static_cast<std::size_t>(dim * dim), {0.0, 0.0});
+        for (int i = 0; i < dim; ++i) {
+            for (int k = 0; k < dim; ++k) {
+                for (int j = 0; j < dim; ++j) {
+                    C[static_cast<std::size_t>(i * dim + j)] +=
+                        A[static_cast<std::size_t>(i * dim + k)]
+                        * B[static_cast<std::size_t>(k * dim + j)];
+                }
+            }
+        }
+        return C;
+    };
+    std::vector<std::complex<double>> Ud(static_cast<std::size_t>(dim * dim));
+    for (int i = 0; i < dim; ++i) {
+        for (int j = 0; j < dim; ++j) {
+            Ud[static_cast<std::size_t>(i * dim + j)] =
+                std::conj(U[static_cast<std::size_t>(j * dim + i)]);
+        }
+    }
+    const auto D_r_c = mat_mul_c(U, mat_mul_c(D_c, Ud));
+    std::vector<double> D_r(static_cast<std::size_t>(dim * dim));
+    for (int i = 0; i < dim * dim; ++i) {
+        D_r[static_cast<std::size_t>(i)] = D_r_c[static_cast<std::size_t>(i)].real();
+    }
+    return D_r;
 }
 
 namespace {

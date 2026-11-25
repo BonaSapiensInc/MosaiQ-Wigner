@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -38,17 +37,11 @@ struct NumKeyHash {
     const Mat3i& S_inv,
     const MonkhorstPackMesh& mesh)
 {
-    // Check that S^{-T} maps the discrete mesh into itself.
-    // k_num'_i = sum_j (S^{-T})_{ij} k_num_j   with possible different 2N.
-    // Equivalent: for basis e_d with numerator having 2N_d at that axis only when
-    // half-shift-compatible...
-    // Practical test: apply to all mesh points is expensive; instead check generators.
-    // For equal N cubic / hexagonal common cases: S^{-T} integer action on Z_{2N}^3.
+    // Spatial S^{-T} must map the discrete mesh into itself (independent of TR).
     const Mat3i SmT = mat3i_transpose(S_inv);
     const int N[3] = {mesh.N1, mesh.N2, mesh.N3};
     const int s[3] = {mesh.shift[0] ? 1 : 0, mesh.shift[1] ? 1 : 0, mesh.shift[2] ? 1 : 0};
 
-    // Sample all points is fine for N<=32 typically; for safety sample all.
     for (int i1 = 0; i1 < N[0]; ++i1) {
         for (int i2 = 0; i2 < N[1]; ++i2) {
             for (int i3 = 0; i3 < N[2]; ++i3) {
@@ -57,8 +50,6 @@ struct NumKeyHash {
                     2 * i2 + s[1],
                     2 * i3 + s[2],
                 };
-                // When N1!=N2!=N3, denominators differ. Represent k = n/(2N) per axis.
-                // k' = S^{-T} k ⇒ need (S^{-T} applied to rationals).
                 Rational kf[3] = {
                     Rational{num[0], 2 * N[0]},
                     Rational{num[1], 2 * N[1]},
@@ -72,10 +63,7 @@ struct NumKeyHash {
                 for (int r = 0; r < 3; ++r) {
                     const auto [w, nlat] = kp[r].wrap_mod_one();
                     (void)nlat;
-                    // Must equal (2i + s)/(2N)
-                    const Rational target_unit = Rational{1, 2 * N[r]};
-                    // w / target_unit should be integer congruent to s mod 2
-                    const Rational q = w / target_unit;
+                    const Rational q = w / Rational{1, 2 * N[r]};
                     if (q.den() != 1) {
                         return false;
                     }
@@ -83,16 +71,8 @@ struct NumKeyHash {
                     if (((nn - s[r]) % 2) != 0) {
                         return false;
                     }
-                    const int idx = (nn - s[r]) / 2;
-                    if (idx < 0 || idx >= N[r]) {
-                        // wrapped already — idx should be in range after wrap
-                        // If wrap_mod_one worked, nn in [0, 2N)
-                        if (nn < 0 || nn >= 2 * N[r]) {
-                            return false;
-                        }
-                        if (((nn - s[r]) % 2) != 0) {
-                            return false;
-                        }
+                    if (nn < 0 || nn >= 2 * N[r]) {
+                        return false;
                     }
                 }
             }
@@ -124,14 +104,9 @@ struct NumKeyHash {
     std::array<int, 3> out{};
     for (int r = 0; r < 3; ++r) {
         const auto [w, nlat] = kp[r].wrap_mod_one();
-        umklapp[r] = -nlat;  // k'_unwrapped = k_mesh + G  ⇒ G = nlat when w is mesh
-        // Actually: kp = w + nlat, and we identify k_mesh = w, G_umk = nlat
-        // EO: (± S^{-T} k_IBZ) = k_full + G_umk  ⇒ G_umk = unwrapped - wrapped? 
-        // If we take k_full = w, then G = nlat so unwrapped = k_full + G.
         umklapp[r] = nlat;
         const Rational q = w / Rational{1, 2 * N[r]};
-        out[r] = static_cast<int>(q.num());  // exact
-        out[r] = mod_positive(out[r], 2 * N[r]);
+        out[r] = mod_positive(static_cast<int>(q.num()), 2 * N[r]);
     }
     return out;
 }
@@ -144,8 +119,14 @@ struct NumKeyHash {
     const int i1 = (num[0] - s1) / 2;
     const int i2 = (num[1] - s2) / 2;
     const int i3 = (num[2] - s3) / 2;
-    return static_cast<std::size_t>(
-        (i1 * mesh.N2 + i2) * mesh.N3 + i3);
+    return static_cast<std::size_t>((i1 * mesh.N2 + i2) * mesh.N3 + i3);
+}
+
+/// Return extra_tr loop values and total reciprocal sign for one op.
+[[nodiscard]] int reciprocal_sign(bool op_tr, bool extra_tr) noexcept
+{
+    const bool total_tr = (op_tr != extra_tr);
+    return total_tr ? -1 : +1;
 }
 
 }  // namespace
@@ -234,45 +215,47 @@ BrillouinZoneSymmetryMap reduce_brillouin_zone(
         if (visited[seed]) {
             continue;
         }
-        // Star orbit
         std::vector<std::size_t> orbit;
         std::unordered_map<NumKey, std::size_t, NumKeyHash> orbit_map;
 
         auto add_point = [&](const std::array<int, 3>& num, std::size_t op,
-                             bool tr, const std::array<std::int64_t, 3>& G) {
+                             bool extra_tr, const std::array<std::int64_t, 3>& G) {
             const std::size_t f = flat_index(num, mesh);
             NumKey key{num[0], num[1], num[2]};
             if (orbit_map.find(key) == orbit_map.end()) {
                 orbit_map.emplace(key, f);
                 orbit.push_back(f);
-                map.ibz_parent_idx[f] = map.ibz_k_frac.size();  // provisional
+                map.ibz_parent_idx[f] = map.ibz_k_frac.size();
                 map.reconstructing_op_idx[f] = op;
-                map.reconstructing_time_reversal[f] = tr;
+                map.reconstructing_time_reversal[f] = extra_tr;
                 map.reconstructing_umklapp[f] = G;
             }
         };
 
         add_point(all_num[seed], map.grid_compatible_ops.front(), false, {0, 0, 0});
-        // Find identity op for seed
         Mat3i I{{{{1, 0, 0}}, {{0, 1, 0}}, {{0, 0, 1}}}};
         for (std::size_t op : map.grid_compatible_ops) {
-            if (sg.operations[op].S_frac == I) {
+            if (sg.operations[op].S_frac == I && sg.operations[op].theta == +1) {
                 map.reconstructing_op_idx[seed] = op;
+                map.reconstructing_time_reversal[seed] = false;
                 break;
             }
         }
 
-        // Expand
+        const int extra_tr_max = map.include_time_reversal ? 1 : 0;
         for (std::size_t op : map.grid_compatible_ops) {
-            for (int tr = 0; tr <= (map.include_time_reversal ? 1 : 0); ++tr) {
+            const bool op_tr = (sg.operations[op].theta == -1);
+            for (int et = 0; et <= extra_tr_max; ++et) {
+                const bool extra_tr = (et == 1);
                 std::array<std::int64_t, 3> G{};
                 const auto nump = transform_k_num(
-                    sg.operations[op].S_frac_inv, tr ? -1 : +1, all_num[seed], mesh, G);
-                add_point(nump, op, tr == 1, G);
+                    sg.operations[op].S_frac_inv,
+                    reciprocal_sign(op_tr, extra_tr),
+                    all_num[seed], mesh, G);
+                add_point(nump, op, extra_tr, G);
             }
         }
 
-        // Canonical IBZ representative: lexicographically smallest flat index
         std::size_t rep = *std::min_element(orbit.begin(), orbit.end());
         const std::size_t ibz_idx = map.ibz_k_frac.size();
         map.ibz_k_frac.push_back(map.full_k_frac[rep]);
@@ -281,16 +264,19 @@ BrillouinZoneSymmetryMap reduce_brillouin_zone(
         for (std::size_t f : orbit) {
             visited[f] = 1;
             map.ibz_parent_idx[f] = ibz_idx;
-            // Reconstruct from IBZ rep: find op taking rep -> f
             bool found = false;
             for (std::size_t op : map.grid_compatible_ops) {
-                for (int tr = 0; tr <= (map.include_time_reversal ? 1 : 0); ++tr) {
+                const bool op_tr = (sg.operations[op].theta == -1);
+                for (int et = 0; et <= extra_tr_max; ++et) {
+                    const bool extra_tr = (et == 1);
                     std::array<std::int64_t, 3> G{};
                     const auto nump = transform_k_num(
-                        sg.operations[op].S_frac_inv, tr ? -1 : +1, all_num[rep], mesh, G);
+                        sg.operations[op].S_frac_inv,
+                        reciprocal_sign(op_tr, extra_tr),
+                        all_num[rep], mesh, G);
                     if (flat_index(nump, mesh) == f) {
                         map.reconstructing_op_idx[f] = op;
-                        map.reconstructing_time_reversal[f] = (tr == 1);
+                        map.reconstructing_time_reversal[f] = extra_tr;
                         map.reconstructing_umklapp[f] = G;
                         found = true;
                         break;
@@ -321,7 +307,8 @@ std::vector<LittleGroupElement> little_group(
     bool include_time_reversal)
 {
     std::vector<LittleGroupElement> out;
-    const bool use_tr = include_time_reversal && sg.has_global_time_reversal;
+    const bool allow_extra_tr = include_time_reversal && sg.has_global_time_reversal;
+    const int extra_tr_max = allow_extra_tr ? 1 : 0;
 
     auto nearly_mod1 = [](const std::array<double, 3>& a, const std::array<double, 3>& b) {
         for (int i = 0; i < 3; ++i) {
@@ -336,11 +323,14 @@ std::vector<LittleGroupElement> little_group(
     };
 
     for (std::size_t g = 0; g < sg.operations.size(); ++g) {
-        for (int tr = 0; tr <= (use_tr ? 1 : 0); ++tr) {
+        const bool op_tr = (sg.operations[g].theta == -1);
+        for (int et = 0; et <= extra_tr_max; ++et) {
+            const bool extra_tr = (et == 1);
+            const int sign = reciprocal_sign(op_tr, extra_tr);
             const Mat3i SmT = mat3i_transpose(sg.operations[g].S_frac_inv);
             std::array<double, 3> kp{};
             for (int r = 0; r < 3; ++r) {
-                kp[r] = (tr ? -1.0 : 1.0)
+                kp[r] = static_cast<double>(sign)
                     * (SmT[r][0] * k_frac[0] + SmT[r][1] * k_frac[1]
                        + SmT[r][2] * k_frac[2]);
             }
@@ -356,17 +346,16 @@ std::vector<LittleGroupElement> little_group(
                     std::array<std::int64_t, 3> G2{};
                     const auto num = k_to_numerator(k_frac, *mesh_for_exact);
                     const auto nump = transform_k_num(
-                        sg.operations[g].S_frac_inv, tr ? -1 : +1, num, *mesh_for_exact, G2);
+                        sg.operations[g].S_frac_inv, sign, num, *mesh_for_exact, G2);
                     if (nump == num) {
-                        out.push_back(LittleGroupElement{g, tr == 1, G2});
+                        out.push_back(LittleGroupElement{g, extra_tr, G2});
                     }
                     continue;
                 } catch (...) {
-                    // fall through to continuous test
                 }
             }
             if (nearly_mod1(kpw, k_frac)) {
-                out.push_back(LittleGroupElement{g, tr == 1, G});
+                out.push_back(LittleGroupElement{g, extra_tr, G});
             }
         }
     }

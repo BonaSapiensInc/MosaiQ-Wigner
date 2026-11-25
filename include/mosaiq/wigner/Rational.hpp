@@ -53,7 +53,6 @@ public:
         const std::int64_t n = floor_int();
         Rational wrapped{num_ - n * den_, den_};
         if (wrapped.num_ < 0) {
-            // Numerical guard; floor_int should already avoid this.
             wrapped = Rational{wrapped.num_ + wrapped.den_, wrapped.den_};
             return {wrapped, n - 1};
         }
@@ -62,17 +61,43 @@ public:
 
     [[nodiscard]] friend constexpr Rational operator+(Rational a, Rational b)
     {
-        return Rational{a.num_ * b.den_ + b.num_ * a.den_, a.den_ * b.den_};
+        // Pre-reduce: a/A + b/B = (a*(B/g) + b*(A/g)) / (A/g*B) with g=gcd(A,B)
+        const std::int64_t g = std::gcd(a.den_, b.den_);
+        const std::int64_t den_a = a.den_ / g;
+        const std::int64_t den_b = b.den_ / g;
+#if defined(__SIZEOF_INT128__)
+        using Wide = __int128;
+#else
+        using Wide = long long;
+#endif
+        const Wide num = Wide{a.num_} * den_b + Wide{b.num_} * den_a;
+        const Wide den = Wide{den_a} * b.den_;
+        return Rational{static_cast<std::int64_t>(num), static_cast<std::int64_t>(den)};
     }
 
     [[nodiscard]] friend constexpr Rational operator-(Rational a, Rational b)
     {
-        return Rational{a.num_ * b.den_ - b.num_ * a.den_, a.den_ * b.den_};
+        const std::int64_t g = std::gcd(a.den_, b.den_);
+        const std::int64_t den_a = a.den_ / g;
+        const std::int64_t den_b = b.den_ / g;
+#if defined(__SIZEOF_INT128__)
+        using Wide = __int128;
+#else
+        using Wide = long long;
+#endif
+        const Wide num = Wide{a.num_} * den_b - Wide{b.num_} * den_a;
+        const Wide den = Wide{den_a} * b.den_;
+        return Rational{static_cast<std::int64_t>(num), static_cast<std::int64_t>(den)};
     }
 
     [[nodiscard]] friend constexpr Rational operator*(Rational a, Rational b)
     {
-        return Rational{a.num_ * b.num_, a.den_ * b.den_};
+        // Cross-cancel before multiply to reduce overflow risk.
+        const auto ga = std::gcd(std::abs(a.num_), b.den_);
+        const auto gb = std::gcd(std::abs(b.num_), a.den_);
+        return Rational{
+            (a.num_ / static_cast<std::int64_t>(ga)) * (b.num_ / static_cast<std::int64_t>(gb)),
+            (a.den_ / static_cast<std::int64_t>(gb)) * (b.den_ / static_cast<std::int64_t>(ga))};
     }
 
     [[nodiscard]] friend constexpr Rational operator/(Rational a, Rational b)
@@ -80,7 +105,7 @@ public:
         if (b.num_ == 0) {
             throw std::invalid_argument("Rational: division by zero");
         }
-        return Rational{a.num_ * b.den_, a.den_ * b.num_};
+        return a * Rational{b.den_, b.num_};
     }
 
     [[nodiscard]] friend constexpr Rational operator-(Rational a)
@@ -96,8 +121,15 @@ public:
     [[nodiscard]] friend constexpr std::strong_ordering operator<=>(
         Rational a, Rational b) noexcept
     {
-        const auto lhs = a.num_ * b.den_;
-        const auto rhs = b.num_ * a.den_;
+        // Cross-multiply with gcd reduction to avoid overflow
+        const std::int64_t g = std::gcd(a.den_, b.den_);
+#if defined(__SIZEOF_INT128__)
+        using Wide = __int128;
+#else
+        using Wide = long long;
+#endif
+        const Wide lhs = Wide{a.num_} * (b.den_ / g);
+        const Wide rhs = Wide{b.num_} * (a.den_ / g);
         if (lhs < rhs) {
             return std::strong_ordering::less;
         }
@@ -148,7 +180,6 @@ private:
         return Rational{sign * (integer_part + 1), 1};
     }
 
-    // Stern–Brocot / Farey neighbors for bounded denominator.
     std::int64_t a = 0;
     std::int64_t b = 1;
     std::int64_t c = 1;
