@@ -7,7 +7,19 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# When consumed as a sibling of MosaiQ-Keldysh, skip the standalone ctest binary.
+option(MOSAIQ_WIGNER_AS_SUBPROJECT
+    "Build MosaiQ-Wigner for parent CMake consumption" OFF)
+option(MOSAIQ_WIGNER_BUILD_TESTS
+    "Build MosaiQ-Wigner self-contained tests" ON)
 option(BUILD_TESTING "Build MosaiQ-Wigner self-contained tests" ON)
+
+if(MOSAIQ_WIGNER_AS_SUBPROJECT)
+    set(MOSAIQ_WIGNER_BUILD_TESTS OFF CACHE BOOL
+        "Build MosaiQ-Wigner self-contained tests" FORCE)
+    set(BUILD_TESTING OFF CACHE BOOL
+        "Build MosaiQ-Wigner self-contained tests" FORCE)
+endif()
 
 add_library(mosaiq_wigner STATIC
     src/WignerSymbols.cpp
@@ -33,7 +45,7 @@ else()
     target_compile_options(mosaiq_wigner PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-if(BUILD_TESTING)
+if(MOSAIQ_WIGNER_BUILD_TESTS AND BUILD_TESTING)
     include(CTest)
     enable_testing()
 

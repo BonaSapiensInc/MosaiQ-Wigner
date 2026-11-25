@@ -14,6 +14,14 @@ ctest --test-dir build --output-on-failure
 
 No network fetches. Pure C++20 standard library.
 
+### Subproject (MosaiQ-Keldysh)
+
+When consumed via `cmake/MosaiqExternalModules.cmake`, the parent sets
+`MOSAIQ_WIGNER_AS_SUBPROJECT=ON` (skips this repo’s standalone ctest binary).
+Resolve order: `MOSAIQ_WIGNER_SOURCE_DIR` → `external/MosaiQ-Wigner` →
+`../MosaiQ-Wigner`. Link target: `mosaiq::wigner` (Keldysh facade
+`mosaiq::external_wigner`).
+
 ## Namespace
 
 `mosaiq::wigner` (CMake target `mosaiq::wigner`).
