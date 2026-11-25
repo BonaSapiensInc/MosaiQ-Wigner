@@ -16,7 +16,9 @@ namespace {
     if (n < 0) {
         throw std::invalid_argument("log_fact: negative");
     }
-    return std::lgammal(static_cast<long double>(n) + 1.0L);
+    // libstdc++ on some hosts exposes C99 long-double math only in the
+    // global namespace (::lgammal / ::expl), not under std::.
+    return ::lgammal(static_cast<long double>(n) + 1.0L);
 }
 
 [[nodiscard]] int parity_int(int n) noexcept
@@ -85,7 +87,7 @@ namespace {
     long double sum = 0.0L;
     for (int z = z_min; z <= z_max; ++z) {
         const long double term = parity_int(z)
-            * std::expl(
+            * ::expl(
                 -log_fact(z) - log_fact(half(j1 + j2 - j3) - z)
                 - log_fact(half(j1 - m1) - z) - log_fact(half(j2 + m2) - z)
                 - log_fact(half(j3 - j2 + m1) + z) - log_fact(half(j3 - j1 - m2) + z));
@@ -93,7 +95,7 @@ namespace {
     }
 
     const int phase = parity_int(half(j1 - j2 - m3));
-    return static_cast<double>(phase * std::expl(log_prefactor) * sum);
+    return static_cast<double>(phase * ::expl(log_prefactor) * sum);
 }
 
 [[nodiscard]] long double delta_triangle(int two_a, int two_b, int two_c)
@@ -102,7 +104,7 @@ namespace {
     const int y = (two_a - two_b + two_c) / 2;
     const int z = (-two_a + two_b + two_c) / 2;
     const int w = (two_a + two_b + two_c) / 2 + 1;
-    return std::expl(0.5L * (log_fact(x) + log_fact(y) + log_fact(z) - log_fact(w)));
+    return ::expl(0.5L * (log_fact(x) + log_fact(y) + log_fact(z) - log_fact(w)));
 }
 
 [[nodiscard]] double wigner_6j_impl(
@@ -131,7 +133,7 @@ namespace {
     long double sum = 0.0L;
     for (int z = z_min; z <= z_max; ++z) {
         const long double term = parity_int(z)
-            * std::expl(
+            * ::expl(
                 log_fact(z + 1) - log_fact(z - (a + b + c) / 2)
                 - log_fact(z - (a + e + f) / 2) - log_fact(z - (d + b + f) / 2)
                 - log_fact(z - (d + e + c) / 2) - log_fact((a + b + d + e) / 2 - z)
