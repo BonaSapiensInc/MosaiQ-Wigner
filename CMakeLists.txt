@@ -30,6 +30,8 @@ add_library(mosaiq_wigner STATIC
     src/Wigner9j.cpp
     src/JacobiRecoupling.cpp
     src/Su3Algebra.cpp
+    src/SymmetricGroupCfp.cpp
+    src/HelicityCubicIrreps.cpp
 )
 
 add_library(mosaiq::wigner ALIAS mosaiq_wigner)

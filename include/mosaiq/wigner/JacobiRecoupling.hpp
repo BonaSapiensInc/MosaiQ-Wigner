@@ -45,7 +45,8 @@ struct JacobiKinematics {
         return mij * mass[static_cast<std::size_t>(k)] / total_mass();
     }
 
-    /// Orthogonal rotation (cos φ, sin φ) taking mass-normalized (ρ̂_β, λ̂_β) → (ρ̂_α, λ̂_α).
+    /// Orthogonal rotation (cos φ, sin φ) taking mass-normalized (ρ̂_β, λ̂_β) → (ρ̂_α, λ̂_α):
+    ///   ρ̂_α = c ρ̂_β + s λ̂_β,  λ̂_α = −s ρ̂_β + c λ̂_β.
     [[nodiscard]] std::array<double, 2> rotation_cos_sin(int alpha, int beta) const;
 };
 
@@ -59,6 +60,27 @@ struct JacobiChannel {
     HalfInteger J{};
 };
 
+/// HO Jacobi channel including radial shell indices.
+struct HOJacobiState {
+    int n_rho{0};
+    int l_rho{0};
+    int n_lambda{0};
+    int l_lambda{0};
+    int L{0};
+    HalfInteger s12{};
+    HalfInteger s3{};
+    HalfInteger S{};
+    HalfInteger J{};
+};
+
+/// Shifted relative momenta at fixed (q_α, q_β, u) for continuum PW kernel.
+struct ShiftedJacobiMomenta {
+    double p_alpha{0.0};
+    double p_beta{0.0};
+    double cos_p_alpha_q_alpha{0.0};
+    double cos_p_beta_q_alpha{0.0};
+};
+
 /// Associated Laguerre L_n^{α}(x) (physicists' convention).
 [[nodiscard]] double associated_laguerre(int n, double alpha, double x);
 
@@ -68,8 +90,12 @@ struct JacobiChannel {
 /// Spherical Bessel j_l(x).
 [[nodiscard]] double spherical_bessel_j(int l, double x);
 
-/// General-mass Talmi–Moshinsky bracket for orthogonal Jacobi rotation (c,s)=(cos φ, sin φ).
-/// Returns 0 unless shell N and parity match.
+/// 1D HO rotation bracket T_{1D}(n_x,N_x; n'_x,N'_x; c,s).
+[[nodiscard]] double talmi_1d_bracket(
+    int nx, int Nx, int nxp, int Nxp, double c, double s);
+
+/// General-mass Talmi–Moshinsky bracket (algebraic Cartesian assembly, CS Y_lm).
+/// Returns 0 unless shell N and parity match. Independent of M; uses M=0 assembly.
 [[nodiscard]] double talmi_moshinsky_bracket(
     int n_rho, int l_rho, int n_lambda, int l_lambda, int L,
     int np_rho, int lp_rho, int np_lambda, int lp_lambda,
@@ -78,7 +104,16 @@ struct JacobiChannel {
 /// Analytic HO ↔ spherical-Bessel radial overlap I_{nl}(k;b).
 [[nodiscard]] double ho_spherical_bessel_overlap(int n, int l, double k, double b);
 
-/// Continuum partial-wave geometric kernel (spin–orbital) at angle cosine u.
+/// Exact shifted Jacobi momenta from mass kinematics at angle cosine u.
+[[nodiscard]] ShiftedJacobiMomenta shifted_jacobi_momenta(
+    double q_alpha,
+    double q_beta,
+    double u,
+    const JacobiKinematics& kin,
+    int alpha,
+    int beta);
+
+/// Continuum partial-wave geometric kernel (Glockle spin–orbital surface factor).
 [[nodiscard]] double spherical_bessel_pw_kernel(
     const JacobiChannel& gamma_alpha,
     const JacobiChannel& gamma_beta,
@@ -89,13 +124,19 @@ struct JacobiChannel {
     int alpha,
     int beta);
 
-/// N-shell HO Faddeev cyclic permutation matrix over channels with fixed J,S and
-/// total quanta ≤ N_max (equal- or unequal-mass via kinematics).
+/// Enumerate HO Jacobi states in shell N_shell with fixed J and spatial parity (±1).
+[[nodiscard]] std::vector<HOJacobiState> enumerate_ho_jacobi_shell(
+    int N_shell,
+    HalfInteger J,
+    int parity,
+    std::array<HalfInteger, 3> spins);
+
+/// HO Faddeev permutation matrix over HOJacobiState channels:
+/// P_{α←β} with spatial Talmi–Moshinsky × exact 3-spin CG recoupling.
 [[nodiscard]] std::vector<double> ho_faddeev_permutation_matrix(
-    const std::vector<JacobiChannel>& channels,
+    const std::vector<HOJacobiState>& states,
     const JacobiKinematics& kin,
     int alpha,
-    int beta,
-    int N_max);
+    int beta);
 
 }  // namespace mosaiq::wigner

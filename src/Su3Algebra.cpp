@@ -310,51 +310,6 @@ double three_quark_color_factor(int i, int j)
             }
         }
         for (std::size_t k = 0; k < 27; ++k) {
-            sum += (std::complex<double>{S[k].to_double()} * std::conj(w[k])).real();
-            // ⟨S|w⟩ — use conj(S)*w if S real: S*w.real
-        }
-    }
-    // Fix: sum += S[k] * w[k] for real S
-    // Recalculate cleanly:
-    sum = 0.0;
-    for (int a = 0; a < 8; ++a) {
-        std::vector<std::complex<double>> w(27, 0.0);
-        for (int c0 = 0; c0 < 3; ++c0) {
-            for (int c1 = 0; c1 < 3; ++c1) {
-                for (int c2 = 0; c2 < 3; ++c2) {
-                    const int idx = flat3(c0, c1, c2);
-                    const double amp = S[static_cast<std::size_t>(idx)].to_double();
-                    if (std::abs(amp) < 1e-18) {
-                        continue;
-                    }
-                    int cols[3] = {c0, c1, c2};
-                    for (int cp = 0; cp < 3; ++cp) {
-                        const auto Ti =
-                            T[static_cast<std::size_t>(a)]
-                             [static_cast<std::size_t>(cp * 3 + cols[i])];
-                        if (std::abs(Ti) < 1e-18) {
-                            continue;
-                        }
-                        int cols2[3] = {cols[0], cols[1], cols[2]};
-                        cols2[i] = cp;
-                        for (int cq = 0; cq < 3; ++cq) {
-                            const auto Tj =
-                                T[static_cast<std::size_t>(a)]
-                                 [static_cast<std::size_t>(cq * 3 + cols2[j])];
-                            if (std::abs(Tj) < 1e-18) {
-                                continue;
-                            }
-                            int cols3[3] = {cols2[0], cols2[1], cols2[2]};
-                            cols3[j] = cq;
-                            w[static_cast<std::size_t>(
-                                 flat3(cols3[0], cols3[1], cols3[2]))]
-                                += Tj * Ti * amp;
-                        }
-                    }
-                }
-            }
-        }
-        for (std::size_t k = 0; k < 27; ++k) {
             sum += S[k].to_double() * w[k].real();
         }
     }
