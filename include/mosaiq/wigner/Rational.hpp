@@ -8,6 +8,30 @@
 #include <utility>
 
 namespace mosaiq::wigner {
+namespace detail {
+
+[[nodiscard]] constexpr std::int64_t iabs64(std::int64_t x) noexcept
+{
+    return x < 0 ? -x : x;
+}
+
+/// Wider multiply type for overflow-safe Rational ops.
+/// `__int128` is a GNU extension; silence -Wpedantic so parent projects that
+/// inherit `-Werror -Wpedantic` (e.g. MosaiQ-Keldysh) can still consume us.
+#if defined(__SIZEOF_INT128__)
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+#endif
+using WideInt = __int128;
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+#else
+using WideInt = long long;
+#endif
+
+}  // namespace detail
 
 /// Exact rational `num/den` with `den > 0` and `gcd(|num|, den) == 1`.
 class Rational {
@@ -65,11 +89,7 @@ public:
         const std::int64_t g = std::gcd(a.den_, b.den_);
         const std::int64_t den_a = a.den_ / g;
         const std::int64_t den_b = b.den_ / g;
-#if defined(__SIZEOF_INT128__)
-        using Wide = __int128;
-#else
-        using Wide = long long;
-#endif
+        using Wide = detail::WideInt;
         const Wide num = Wide{a.num_} * den_b + Wide{b.num_} * den_a;
         const Wide den = Wide{den_a} * b.den_;
         return Rational{static_cast<std::int64_t>(num), static_cast<std::int64_t>(den)};
@@ -80,11 +100,7 @@ public:
         const std::int64_t g = std::gcd(a.den_, b.den_);
         const std::int64_t den_a = a.den_ / g;
         const std::int64_t den_b = b.den_ / g;
-#if defined(__SIZEOF_INT128__)
-        using Wide = __int128;
-#else
-        using Wide = long long;
-#endif
+        using Wide = detail::WideInt;
         const Wide num = Wide{a.num_} * den_b - Wide{b.num_} * den_a;
         const Wide den = Wide{den_a} * b.den_;
         return Rational{static_cast<std::int64_t>(num), static_cast<std::int64_t>(den)};
@@ -93,8 +109,8 @@ public:
     [[nodiscard]] friend constexpr Rational operator*(Rational a, Rational b)
     {
         // Cross-cancel before multiply to reduce overflow risk.
-        const auto ga = std::gcd(std::abs(a.num_), b.den_);
-        const auto gb = std::gcd(std::abs(b.num_), a.den_);
+        const auto ga = std::gcd(detail::iabs64(a.num_), b.den_);
+        const auto gb = std::gcd(detail::iabs64(b.num_), a.den_);
         return Rational{
             (a.num_ / static_cast<std::int64_t>(ga)) * (b.num_ / static_cast<std::int64_t>(gb)),
             (a.den_ / static_cast<std::int64_t>(gb)) * (b.den_ / static_cast<std::int64_t>(ga))};
@@ -123,11 +139,7 @@ public:
     {
         // Cross-multiply with gcd reduction to avoid overflow
         const std::int64_t g = std::gcd(a.den_, b.den_);
-#if defined(__SIZEOF_INT128__)
-        using Wide = __int128;
-#else
-        using Wide = long long;
-#endif
+        using Wide = detail::WideInt;
         const Wide lhs = Wide{a.num_} * (b.den_ / g);
         const Wide rhs = Wide{b.num_} * (a.den_ / g);
         if (lhs < rhs) {
