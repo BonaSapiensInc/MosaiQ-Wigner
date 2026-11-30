@@ -3,6 +3,10 @@
 Zero-dependency C++20 library for exact crystallographic symmetry, non-symmorphic
 space groups, MosaiQ CS-free real / spinor Wigner rotations, and 61-smooth
 Brillouin-zone reduction — engineered for direct plug-in to `MosaiQ-Keldysh`.
+The v1.0.0 seal also includes the Faddeev / Quarkyonic recoupling layer
+([`docs/02_…`](docs/02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md)) and the
+electroweak / chiral \(V{-}A\) extension with Gate F7
+([`docs/03_…`](docs/03_ELECTROWEAK_CHIRAL_SYMMETRY_EXTENSION.md)).
 
 ## Build
 
@@ -46,4 +50,8 @@ Lattice matrices store columns \(\mathbf{a}_1,\mathbf{a}_2,\mathbf{a}_3\):
 
 ## Dual license
 
-AGPLv3 (`LICENSE`) + commercial terms (`LICENSE-COMMERCIAL.md`, **USD $999** perpetual).
+Copyright (c) 2026 BonaSapiens Inc.
+
+AGPLv3 ([`LICENSE`](LICENSE)) + commercial terms
+([`LICENSE-COMMERCIAL.md`](LICENSE-COMMERCIAL.md), **USD $999** perpetual).
+Commercial inquiries: [https://www.bonasapiens.com](https://www.bonasapiens.com).

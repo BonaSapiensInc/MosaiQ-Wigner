@@ -1,6 +1,6 @@
 # MosaiQ-Wigner: Symmetry Engine Mathematical & Implementation Specification
 
-**Status:** Authoritative Architecture Specification (v0.1, sealed by EO MW-01 / MW-02)  
+**Status:** Authoritative Architecture Specification (Phase-1 constitution sealed by EO MW-01 / MW-02; repository release **v1.0.0**)  
 **License Holder:** BonaSapiens Inc.  
 **Scope:** Exact crystallographic / Shubnikov space groups, MosaiQ CS-free real & spinor Wigner rotations, 61-smooth Brillouin-zone reduction, and lattice-periodic Bloch AO transport for `MosaiQ-Keldysh`, `MosaiQ-Hodge`, and `MosaiQ-Faddeev`.  
 **Invariant:** Downstream agents **must not** re-derive phases, Condon–Shortley signs, reciprocal TR signs, or retarded transport laws. This document is the algebraic constitution.

@@ -17,4 +17,4 @@ Organizations or individuals integrating `MosaiQ-Wigner` into closed-source appl
 
 ## How to Obtain a Commercial License
 
-Contact **BonaSapiens Inc.** via the GitHub organization profile or official inquiry channel.
+Contact **BonaSapiens Inc.** at [https://www.bonasapiens.com](https://www.bonasapiens.com).

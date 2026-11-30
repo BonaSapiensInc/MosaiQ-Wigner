@@ -1,6 +1,6 @@
 # MosaiQ-Electroweak Extension: Chiral V−A, Nuclear β-Decay, Quarkyonic Urca & Hypernuclear Weak Processes
 
-**Status:** Authoritative Architecture Specification (EO MW-06 — Pillars EW-1…EW-4; Gate F7)  
+**Status:** Authoritative Architecture Specification (EO MW-06 — Pillars EW-1…EW-4; Gate F7; repository release **v1.0.0**)  
 **License Holder:** BonaSapiens Inc.  
 **Scope:** How `MosaiQ-Wigner` supplies the exact electroweak & chiral \(V\!-\!A\) algebra for nuclear \(\beta\)-decay, **Quarkyonic Urca neutrino cooling** (\(d\leftrightarrow u+e^{-}+\bar\nu_{e}\)), parity-violating (PV) \(NN\) and \(e\)-scattering, and hypernuclear weak \(\Delta S=1\) transitions — layered on top of the sealed Phase-1 constitution ([`01_WIGNER_SYMMETRY_ENGINE_ARCHITECTURE.md`](01_WIGNER_SYMMETRY_ENGINE_ARCHITECTURE.md)) and the sealed Phase-2 Faddeev / Quarkyonic symbols ([`02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md`](02_FADDEEV_ALL_QUARK_QUARKYONIC_EXTENSION.md)).  
 **Invariant:** Weak charges, hypercharges, \(Z^{0}\) couplings, \(3q\)/\(6q\) Fermi–Gamow–Teller matrix elements, and color-Fierz projectors are exact rationals or \(\pm\sqrt{p/q}\) (`Rational`, `SignedRadical`); only CKM phases and \(V\!-\!A\) helicity weights are floating, gated to machine precision. **No convention of `SymmetricGroupCfp` (flavor/spin bit encoding, quark labeling, color basis) is redefined here.**
@@ -332,7 +332,7 @@ include/mosaiq/wigner/
 | F7-EW4 | \(w(\lambda,\beta)=1-2\lambda\beta\); \(P_{L}=\beta\) | `< 1e-15` |
 | F7-EW4 | \(O_{h}^{D}\) PV selection leakage (\(G_{1}^{\pm},G_{2}^{\pm},H^{\pm}\)) off the partner pairs, tested over half-odd \(J\) | `< 1e-14` |
 | F7-EW4 | \(\Pi_{\bar{\mathbf3},36}\): idempotent, Hermitian, \(\mathrm{tr}=3\), \(\Pi_{00}=\tfrac13\) | exact / `< 1e-14` |
-| Regression | Phase-1 (3,112) and Faddeev (21,240) suites unchanged | 0 failures |
+| Regression | Phase-1 (3,112) and Faddeev F1–F6 (21,240) remain green; current suite F1–F7 = **21,285** | 0 failures |
 
 ---
 

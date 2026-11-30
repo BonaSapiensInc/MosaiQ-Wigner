@@ -1,6 +1,6 @@
 # MosaiQ-Faddeev Extension: All-Quark Nuclear Structure & Quarkyonic Matter
 
-**Status:** Authoritative Architecture Specification (Implemented & Sealed by EO MW-04 / MW-05 — 21,240 checks passing)  
+**Status:** Authoritative Architecture Specification (Implemented & Sealed by EO MW-04 / MW-05 — 21,240 F1–F6 checks; repository release **v1.0.0**, current suite **21,285** including Gate F7)  
 **License Holder:** BonaSapiens Inc.  
 **Scope:** How `MosaiQ-Wigner` extends — without breaking the MW-01/MW-02 constitution in [`01_WIGNER_SYMMETRY_ENGINE_ARCHITECTURE.md`](01_WIGNER_SYMMETRY_ENGINE_ARCHITECTURE.md) — to power **`MosaiQ-Faddeev`** for ab-initio **\(3A\)-quark** nuclear structure and **McLerran–Pisarski Quarkyonic Matter**.  
 **Invariant:** Every color / flavor / spin / permutation CG, CFP, and recoupling coefficient is an algebraic square-root of exact rationals (\(\pm\sqrt{p/q}\)) or an exact floating evaluation free of ad-hoc numerical orthogonalization drift.
@@ -396,7 +396,8 @@ include/mosaiq/wigner/
 | F6 | \(\lvert O_h\rvert=48\); \(O_h^{D}\) character orthogonality | `< 1e-14` |
 | F6 | Cubic double-group projector idempotency, \(\mathrm{tr}\,P_{\Gamma}\) multiplicity, mutual orthogonality \(P_{\Gamma}P_{\Gamma'}=0\), completeness \(\sum_{\Gamma}P_{\Gamma}=I\) | `< 1e-14` |
 
-**Totals (MW-04 / MW-05 seal):** 21,240 `faddeev` checks (Gates F1–F6) + 3,112 Phase-1 checks, 0 failures.
+**Totals (MW-04 / MW-05 seal):** 21,240 `faddeev` checks (Gates F1–F6) + 3,112 Phase-1 checks, 0 failures.  
+**Current suite (post MW-06 / v1.0.0):** 21,285 `faddeev` checks (Gates F1–F7) + 3,112 Phase-1 checks, 0 failures.
 
 ---
 
